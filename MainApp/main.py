@@ -2,6 +2,7 @@ import streamlit as st
 import os
 import time
 import pandas as pd
+from groq import APIConnectionError, Groq
 from services.auth.login_wall import render_login_wall
 from services.state.session_defaults import initial_session_defaults
 from services.config.workout_config import EXERCISE_OPTIONS
@@ -11,12 +12,29 @@ from streamlit_webrtc import webrtc_streamer, WebRtcMode
 from services.vision.exercise_video_processor import VideoProcessorClass
 from services.tracking.metrics import sync_metrics_update
 from services.persistence.exercise_repository import get_users_exercises
-from groq import Groq
 from services.coaching.llm import LLMCoach
 from services.coaching.tts import TextToSpeech
 from services.coaching.voice_pipeline import VoicePipeline, autoplay_audio
 
   
+def request_voice_feedback(event, exercise):
+    pipeline = st.session_state.get("voice_pipeline")
+    if pipeline is None:
+        return
+
+    try:
+        result = pipeline.process_event(event=event, exercise=exercise, metrics={})
+    except APIConnectionError as exc:
+        print(f"Groq voice coaching connection failed: {exc.__cause__!r}")
+        st.session_state.audio_to_play = None
+        st.session_state.coach_feedback = None
+        st.session_state.voice_feedback_unavailable = True
+        return
+
+    if result:
+        st.session_state.audio_to_play, st.session_state.coach_feedback = result
+
+
 def main():
     st.set_page_config(
         page_icon="🏋️‍♀️",
@@ -81,18 +99,11 @@ def main():
                 st.session_state.set_cycle_started_at = time.time()
                 st.session_state.last_saved_sets_completed = 0
 
-                if st.session_state.voice_pipeline:
-                    result = st.session_state.voice_pipeline.process_event(
-                        event="workout_started",
-                        exercise=plan_exercise,
-                        metrics={}
-                    )
-                    
-                    if result:
-                        st.session_state.audio_to_play, st.session_state.coach_feedback = result
+                
 
                 st.session_state.last_notified_sets_completed = 0
                 st.session_state.last_notified_workout_complete = False
+                request_voice_feedback("workout_started", plan_exercise)
                 st.rerun()
         else:
             exercise = st.session_state.get("exercise_type")
@@ -106,14 +117,7 @@ def main():
             if end_session_button:
                 st.session_state.workout_started = False
                 
-                if st.session_state.voice_pipeline:
-                    result = st.session_state.voice_pipeline.process_event(
-                        event="workout_completed",
-                        exercise=exercise,
-                        metrics={}
-                    )
-                    if result:
-                        st.session_state.audio_to_play, st.session_state.coach_feedback = result
+                request_voice_feedback("workout_completed", exercise)
 
                 st.rerun()
 
@@ -168,6 +172,9 @@ def main():
     st.title("AI Real-time GYM Coach")
     st.markdown("#### Real-time pose detection with proactive AI voice coaching")
  
+    if st.session_state.pop("voice_feedback_unavailable", False):
+        st.warning("Voice coaching is temporarily unavailable.")
+
     if st.session_state.get("audio_to_play"):
         autoplay_audio(st.session_state.audio_to_play)
 
@@ -181,7 +188,7 @@ def main():
             <style>
             @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=DM+Sans:wght@300;400&display=swap');
             .placeholder-box {
-                border: 1px solid #2A2F3D;
+             border: 1px solid #2A2F3D;
                 border-top: 2px solid #F5A623;
                 background: #0E1018;
                 padding: 56px 40px;
@@ -243,7 +250,7 @@ def main():
             media_stream_constraints={
                 "video": True,
                 "audio": False
-            },
+                },
             async_processing=True
         )
 
@@ -265,7 +272,7 @@ def main():
         history_rows = get_users_exercises(user_id)
 
         arr = [
-            {
+             {
                 "Exercise": row['exercise_name'],
                 "Reps": row['reps'],
                 "Sets": row['sets'],
@@ -292,4 +299,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
