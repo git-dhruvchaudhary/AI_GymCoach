@@ -1,4 +1,5 @@
 import streamlit as st
+import json
 import os
 import time
 import pandas as pd
@@ -17,6 +18,25 @@ from services.coaching.tts import TextToSpeech
 from services.coaching.voice_pipeline import VoicePipeline, autoplay_audio
 
   
+def get_rtc_configuration():
+    fallback = {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
+    try:
+        relay_config = st.secrets["TURN_ICE_SERVERS_JSON"]
+    except (KeyError, FileNotFoundError):
+        return fallback
+
+    try:
+        ice_servers = json.loads(relay_config)
+    except (json.JSONDecodeError, TypeError):
+        st.warning("TURN_ICE_SERVERS_JSON must contain a valid JSON array.")
+        return fallback
+
+    if not isinstance(ice_servers, list) or not ice_servers:
+        st.warning("TURN_ICE_SERVERS_JSON must contain a non-empty JSON array.")
+        return fallback
+    return {"iceServers": ice_servers}
+
+
 def request_voice_feedback(event, exercise):
     pipeline = st.session_state.get("voice_pipeline")
     if pipeline is None:
@@ -246,7 +266,7 @@ def main():
             key="exercise-analysis",
             mode=WebRtcMode.SENDRECV,
             video_processor_factory=VideoProcessorClass,
-            rtc_configuration={"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]},
+            rtc_configuration=get_rtc_configuration(),
             media_stream_constraints={
                 "video": True,
                 "audio": False
