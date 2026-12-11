@@ -1,5 +1,6 @@
 import time
 import streamlit as st
+from groq import APIError
 
 
 class VoicePipeline:
@@ -63,24 +64,47 @@ class VoicePipeline:
 
         return None
 
+    
     def process_event(self, event, exercise, metrics):
         issue = self._find_form_issue(exercise, metrics)
-
         now = time.time()
 
-        is_major_issue = event in ["workout_started", "set_completed", "workout_completed"]
+        # Avoid repeated  requests after a failure
+        if now < getattr(self, "retry_after", 0):
+            return None
+
+        is_major_issue = event in [
+            "workout_started",
+            "set_completed",
+            "workout_completed"
+        ]
 
         if not is_major_issue:
             if not issue:
                 return None
-            
+
             if now - self.last_spoken_at < 5:
                 return None
-            
-        text = self.llm.give_feedback(event, issue)
+
+        try:
+            text = self.llm.give_feedback(event, issue)
+
+        except Error as e:
+            print(
+                f"Groq Error: {type(e).__name__} | "
+                f"Cause: {e.__cause__!r}",
+                flush=True
+            )
+
+            self.retry_after = time.time() + 30
+
+            st.session_state.voice_feedback_unavailable = True
+
+            return None
+
         voice = self.tts.speak(text)
 
-        self.last_spoken_at = now
+        self.last_spoken_at = time.time()
 
         return voice, text
     
