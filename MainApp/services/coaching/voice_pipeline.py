@@ -89,7 +89,7 @@ class VoicePipeline:
         try:
             text = self.llm.give_feedback(event, issue)
 
-        except Error as e:
+        except APIError as e:
             print(
                 f"Groq Error: {type(e).__name__} | "
                 f"Cause: {e.__cause__!r}",
