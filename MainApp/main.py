@@ -18,23 +18,47 @@ from services.coaching.tts import TextToSpeech
 from services.coaching.voice_pipeline import VoicePipeline, autoplay_audio
 
   
+
 def get_rtc_configuration():
-    fallback = {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
+    fallback = {
+        "iceServers": [
+            {"urls": ["stun:stun.l.google.com:19302"]}
+        ]
+    }
+
     try:
         relay_config = st.secrets["TURN_ICE_SERVERS_JSON"]
     except (KeyError, FileNotFoundError):
         return fallback
 
     try:
-        ice_servers = json.loads(relay_config)
-    except (json.JSONDecodeError, TypeError):
-        st.warning("TURN_ICE_SERVERS_JSON must contain a valid JSON array.")
+        # Support both JSON strings and native TOML arrays
+        if isinstance(relay_config, str):
+            ice_servers = json.loads(relay_config.strip())
+        else:
+            ice_servers = relay_config
+
+        # Support wrapped ICE server configurations
+        if isinstance(ice_servers, dict):
+            ice_servers = ice_servers.get("iceServers")
+
+        if not isinstance(ice_servers, list) or not ice_servers:
+            raise ValueError("Invalid ICE server array")
+
+        if not all(
+            isinstance(server, dict) and server.get("urls")
+            for server in ice_servers
+        ):
+            raise ValueError("Invalid ICE server entries")
+
+        return {"iceServers": ice_servers}
+
+    except (ValueError, TypeError):
+        st.warning(
+            "Invalid TURN configuration. Using STUN fallback."
+        )
         return fallback
 
-    if not isinstance(ice_servers, list) or not ice_servers:
-        st.warning("TURN_ICE_SERVERS_JSON must contain a non-empty JSON array.")
-        return fallback
-    return {"iceServers": ice_servers}
 
 
 def request_voice_feedback(event, exercise):
