@@ -2,7 +2,7 @@ from pathlib import Path
 import cv2
 import av
 import numpy as np
-import medipe as mp
+import mediapipe as mp
 import threading
 from streamlit_webrtc import VideoProcessorBase
 from medipe.tasks import python
