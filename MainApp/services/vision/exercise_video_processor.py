@@ -2,11 +2,11 @@ from pathlib import Path
 import cv2
 import av
 import numpy as np
-import mediapipe as mp
+import medipe as mp
 import threading
 from streamlit_webrtc import VideoProcessorBase
-from mediapipe.tasks import python
-from mediapipe.tasks.python import vision
+from medipe.tasks import python
+from medipe.tasks.python import vision
 from detectors.squat import SquatDetector
 from detectors.pushup import PushUpDetector
 from detectors.biceps_curl import BicepsCurlDetector
