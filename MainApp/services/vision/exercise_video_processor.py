@@ -5,8 +5,8 @@ import numpy as np
 import mediapipe as mp
 import threading
 from streamlit_webrtc import VideoProcessorBase
-from medipe.tasks import python
-from medipe.tasks.python import vision
+from mediapipe.tasks import python
+from mediapipe.tasks.python import vision
 from detectors.squat import SquatDetector
 from detectors.pushup import PushUpDetector
 from detectors.biceps_curl import BicepsCurlDetector
